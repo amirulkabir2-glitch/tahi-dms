@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tahi DMS — Tahi Enterprise</title>
+  <style>
+    :root{
+      --bg:#060c18;--card:#0c1528;--line:#223456;
+      --text:#e8effa;--muted:#94a3b8;--accent:#3b82f6;--ok:#15803d
+    }
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text);padding:14px}
+    .wrap{max-width:1380px;margin:0 auto}
+
+    .top{
+      display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;
+      align-items:center;padding:12px 16px;background:var(--card);
+      border:1px solid var(--line);border-radius:16px;margin-bottom:14px
+    }
+    .tabs{display:flex;gap:8px;flex-wrap:wrap}
+    button,input,select{
+      background:#091120;color:var(--text);border:1px solid var(--line);
+      border-radius:10px;padding:9px 12px;font-size:14px
+    }
+    button{cursor:pointer;font-weight:600}
+    button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    button.ok{background:var(--ok);border-color:#22c55e;color:#fff}
+
+    .split{
+      display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,0.9fr);
+      gap:14px;align-items:start
+    }
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+    .meta-grid{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:10px}
+    .muted{color:var(--muted);font-size:12px;margin-bottom:4px}
+    .hidden{display:none}
+
+    .badge{
+      display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;
+      font-size:12px;font-weight:700;border:1px solid var(--line);background:#0b1324;color:#cbd5e1
+    }
+    .badge.ok{background:#052e16;border-color:#22c55e;color:#86efac}
+    .badge.upd{background:#172554;border-color:#60a5fa;color:#bfdbfe}
+    .badge.err{background:#450a0a;border-color:#f87171;color:#fecaca}
+
+    .tbl-wrap{overflow:auto;margin-top:12px;border:1px solid var(--line);border-radius:12px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;white-space:nowrap}
+    th{background:#091120;color:#cbd5e1}
+    td input{width:76px;padding:7px 8px}
+
+    .denom-head{
+      display:flex;justify-content:space-between;align-items:center;
+      gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)
+    }
+    .denom-title{display:flex;align-items:center;gap:10px}
+    .denom-icon{
+      width:38px;height:38px;border-radius:10px;background:#13264a;
+      display:grid;place-items:center;border:1px solid #2b4e8e
+    }
+    .denom-total{font-size:20px;font-weight:700;color:#93c5fd}
+    .denom-row{
+      display:grid;grid-template-columns:105px 1fr 96px;gap:10px;
+      align-items:center;margin-bottom:8px
+    }
+    .denom-label{font-size:14px;font-weight:700}
+    .denom-input{height:40px;padding:6px 12px;border-radius:10px}
+    .denom-box{
+      height:40px;border-radius:10px;background:#112346;border:1px solid #294c8c;
+      display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.1
+    }
+    .denom-box small{font-size:9px;color:#93c5fd;font-weight:700;letter-spacing:.05em}
+    .denom-box strong{font-size:13px;color:#e0f2fe}
+
+    .footer-bar{
+      display:grid;grid-template-columns:repeat(3,1fr) auto;gap:12px;
+      align-items:center;margin-top:14px;padding:14px 16px;
+      background:var(--card);border:1px solid var(--line);border-radius:16px
+    }
+    .kpi{background:#091120;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+    .kpi strong{font-size:18px;display:block;margin-top:2px}
+    .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+    @media (max-width:1024px){
+      .split{grid-template-columns:1fr}
+      .meta-grid{grid-template-columns:repeat(2,1fr)}
+      .footer-bar{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h2 style="margin:0">Tahi DMS</h2>
+      <div class="muted" style="margin:0">Tahi Enterprise • Google Sheets + Apps Script Portal</div>
+    </div>
+    <div class="tabs">
+      <button class="primary" onclick="showTab('entry')">CSR Entry</button>
+      <button onclick="showTab('matrix')">CSR Information</button>
+      <button onclick="unlockMaster()">Admin Master</button>
+      <button class="ok" onclick="downloadCsv()">Save to Excel (CSV)</button>
+      <button onclick="syncCsvToDrive()">Save to Google Drive</button>
+    </div>
+  </div>
+
+  <div id="tab-entry">
+    <div class="split">
+      <div class="card">
+        <div class="meta-grid">
+          <div><div class="muted">Date</div><input id="f-date" type="date" style="width:100%"></div>
+          <div><div class="muted">CSR / Employee</div><select id="f-emp" style="width:100%"></select></div>
+          <div><div class="muted">Route</div><select id="f-route" style="width:100%"></select></div>
+          <div><div class="muted">6. Expense (৳)</div><input id="f-exp" type="number" value="0" min="0" style="width:100%"></div>
+          <div><div class="muted">Deposit (৳)</div><input id="f-dep" type="number" value="0" min="0" style="width:100%"></div>
+        </div>
+
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>SKU</th><th>Product</th><th>Rate</th><th>Issue</th><th>Return</th><th>Net Qty</th><th>Sales (৳)</th></tr>
+            </thead>
+            <tbody id="item-rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="denom-head">
+          <div class="denom-title">
+            <div class="denom-icon">💵</div>
+            <div>
+              <div style="font-size:16px;font-weight:700">5. Cash Denomination</div>
+              <div id="denom-sub" class="muted" style="margin:0">Notes: ৳0 • Mobile: ৳0</div>
+            </div>
+          </div>
+          <div id="denom-grand" class="denom-total">৳0</div>
+        </div>
+        <div id="denom-rows"></div>
+      </div>
+    </div>
+
+    <div class="footer-bar">
+      <div class="kpi"><span class="muted" style="margin:0">Grand Total (Sales + Exp)</span><strong id="k-grand">৳0</strong></div>
+      <div class="kpi"><span class="muted" style="margin:0">Settled (Cash + Dep)</span><strong id="k-settled">৳0</strong></div>
+      <div class="kpi"><span class="muted" style="margin:0">Net Due</span><strong id="k-due">৳0</strong></div>
+      <div class="actions">
+        <button class="primary" onclick="saveEntry()">Save Entry</button>
+        <button type="button" onclick="clearEntry()">Clear</button>
+        <span id="save-badge" class="badge hidden"></span>
+        <span id="status" class="muted" style="margin:0">Ready</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-matrix" class="card hidden">
+    <h3 style="margin-top:0">CSR Information Matrix</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>CSR</th><th>Route</th><th>Issue</th><th>Return</th><th>Sales</th><th>Cash</th><th>Grand Total</th><th>Settled</th><th>Net Due</th></tr></thead>
+        <tbody id="matrix-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-master" class="card hidden">
+    <h3 style="margin-top:0">Admin Master (Employee / Route / Product)</h3>
+    <div class="meta-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <select id="m-type" onchange="renderMasterTable()">
+        <option value="employee">Employee</option>
+        <option value="route">Route</option>
+        <option value="product">Product</option>
+      </select>
+      <input id="m-c1" placeholder="ID / SKU">
+      <input id="m-c2" placeholder="Name">
+      <input id="m-c3" placeholder="Phone / Area / Rate">
+      <button class="primary" onclick="saveMaster()">Add Master Row</button>
+    </div>
+
+    <div class="tbl-wrap" style="margin-top:14px">
+      <table>
+        <thead><tr><th>Key (ID/SKU)</th><th>Name</th><th>Phone / Area / Rate</th><th>Actions</th></tr></thead>
+        <tbody id="master-rows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyIq4i5lZD8OTv_qG5hdyouCruw_cqvZYjECSZ2KoqYnhLrRp1jzgORqgVwFG2V5ml4/exec";
+const DENOMS = [
+  { key:"n1000", label:"1000 Note", kind:"note", mult:1000, ph:"Qty" },
+  { key:"n500",  label:"500 Note",  kind:"note", mult:500,  ph:"Qty" },
+  { key:"n200",  label:"200 Note",  kind:"note", mult:200,  ph:"Qty" },
+  { key:"n100",  label:"100 Note",  kind:"note", mult:100,  ph:"Qty" },
+  { key:"n50",   label:"50 Note",   kind:"note", mult:50,   ph:"Qty" },
+  { key:"n20",   label:"20 Note",   kind:"note", mult:20,   ph:"Qty" },
+  { key:"n10",   label:"10 Note",   kind:"note", mult:10,   ph:"Qty" },
+  { key:"n5",    label:"5 Note",    kind:"note", mult:5,    ph:"Qty" },
+  { key:"n2",    label:"2 Note",    kind:"note", mult:2,    ph:"Qty" },
+  { key:"n1",    label:"1 Note",    kind:"note", mult:1,    ph:"Qty" },
+  { key:"bkash", label:"bKash",     kind:"mobile", mult:1,  ph:"Taka" },
+  { key:"nagad", label:"Nagad",     kind:"mobile", mult:1,  ph:"Taka" }
+];
+
+let state = { employees: [], routes: [], products: [], entries: [] };
+let adminPin = "";
+
+document.getElementById("f-date").value = new Date().toISOString().slice(0, 10);
+document.getElementById("f-date").addEventListener("change", loadExistingEntryForSelection);
+document.getElementById("f-emp").addEventListener("change", loadExistingEntryForSelection);
+
+function renderDenoms() {
+  document.getElementById("denom-rows").innerHTML = DENOMS.map(d => `
+    <div class="denom-row">
+      <div class="denom-label">${d.label}</div>
+      <input type="number" min="0" step="any" class="denom-input"
+        data-key="${d.key}" data-kind="${d.kind}" data-mult="${d.mult}"
+        placeholder="${d.ph}" oninput="recalc()">
+      <div class="denom-box"><small>TOTAL</small><strong id="dt-${d.key}">৳0</strong></div>
+    </div>
+  `).join("");
+}
+
+function showTab(name) {
+  ["entry","matrix","master"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+  });
+  if (name === "master") renderMasterTable();
+}
+
+async function unlockMaster() {
+  const pin = prompt("Admin PIN দিন:");
+  if (!pin) return;
+  const res = await fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"verify_pin", pin }) }).then(r=>r.json());
+  if (res.ok) { adminPin = pin; showTab("master"); } else { alert("ভুল PIN"); }
+}
+
+async function loadBootstrap() {
+  renderDenoms();
+  if (WEB_APP_URL.includes("REPLACE_WITH_YOUR_ID")) { seedFallback(); renderAll(); return; }
+  const res = await fetch(WEB_APP_URL + "?action=bootstrap").then(r=>r.json());
+  if (res.ok) { state = res.data; renderAll(); }
+}
+
+function seedFallback() {
+  state.employees = [{ id:"E1", name:"Nur M Rana", phone:"" }, { id:"E2", name:"MD Ismail", phone:"" }];
+  state.routes = [{ id:"R1", name:"Bangla Bazar", area:"Cox's Bazar" }];
+  state.products = [
+    { sku:"P1", name:"Black", rate:6.5 },
+    { sku:"P2", name:"FKB", rate:4 },
+    { sku:"P3", name:"FKR", rate:4 },
+    { sku:"P4", name:"DG", rate:3.5 },
+    { sku:"P5", name:"PG", rate:3.8 }
+  ];
+}
+
+function renderAll() {
+  fillSelect("f-emp", state.employees.map(e => e.name));
+  fillSelect("f-route", state.routes.map(r => r.name));
+  renderItems();
+  renderMatrix();
+  renderMasterTable();
+  loadExistingEntryForSelection();
+}
+
+function fillSelect(id, list) {
+  const el = document.getElementById(id);
+  el.innerHTML = list.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+}
+
+function renderItems() {
+  const prods = state.products.length ? state.products : [{ sku:"P1", name:"Black", rate:6.5 }];
+  document.getElementById("item-rows").innerHTML = prods.map(p => `
+    <tr data-sku="${esc(p.sku)}" data-name="${esc(p.name)}" data-rate="${Number(p.rate||0)}">
+      <td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td>${Number(p.rate||0)}</td>
+      <td><input type="number" class="qty-in" value="0" min="0" oninput="recalc()"></td>
+      <td><input type="number" class="qty-ret" value="0" min="0" oninput="recalc()"></td>
+      <td class="net-qty">0</td><td class="line-amt">0</td>
+    </tr>
+  `).join("");
+  recalc();
+}
+
+function getDenomBreakdown() {
+  let notesTotal = 0, mobileTotal = 0;
+  const breakdown = {};
+  document.querySelectorAll(".denom-input").forEach(inp => {
+    const key = inp.dataset.key, kind = inp.dataset.kind, mult = Number(inp.dataset.mult || 1);
+    const val = Math.max(0, Number(inp.value || 0));
+    const line = kind === "note" ? val * mult : val;
+    breakdown[key] = { value: val, total: line };
+    if (kind === "mobile") mobileTotal += line; else notesTotal += line;
+    const el = document.getElementById("dt-" + key);
+    if (el) el.textContent = "৳" + line.toLocaleString();
+  });
+  return { breakdown, notesTotal, mobileTotal, cashTotal: notesTotal + mobileTotal };
+}
+
+function recalc() {
+  let sales = 0;
+  document.querySelectorAll("#item-rows tr").forEach(tr => {
+    const rate = Number(tr.dataset.rate || 0);
+    const issue = Math.max(0, Number(tr.querySelector(".qty-in").value || 0));
+    const ret = Math.max(0, Number(tr.querySelector(".qty-ret").value || 0));
+    const net = Math.max(0, issue - ret);
+    const amt = net * rate;
+    tr.querySelector(".net-qty").textContent = net;
+    tr.querySelector(".line-amt").textContent = amt.toFixed(2).replace(/\.00$/, "");
+    sales += amt;
+  });
+  const denom = getDenomBreakdown();
+  document.getElementById("denom-sub").textContent = `Notes: ৳${denom.notesTotal.toLocaleString()} • Mobile: ৳${denom.mobileTotal.toLocaleString()}`;
+  document.getElementById("denom-grand").textContent = "৳" + denom.cashTotal.toLocaleString();
+
+  const exp = Math.max(0, Number(document.getElementById("f-exp").value || 0));
+  const dep = Math.max(0, Number(document.getElementById("f-dep").value || 0));
+  const grand = sales + exp;
+  const settled = denom.cashTotal + dep;
+  document.getElementById("k-grand").textContent = "৳" + grand.toLocaleString();
+  document.getElementById("k-settled").textContent = "৳" + settled.toLocaleString();
+  document.getElementById("k-due").textContent = "৳" + (grand - settled).toLocaleString();
+  return { sales, denom };
+}
+
+["f-exp","f-dep"].forEach(id => document.addEventListener("input", e => { if (e.target?.id === id) recalc(); }));
+
+function clearEntry() {
+  document.querySelectorAll(".qty-in,.qty-ret,.denom-input").forEach(i => i.value = "");
+  document.getElementById("f-exp").value = "0";
+  document.getElementById("f-dep").value = "0";
+  setSaveBadge(null);
+  recalc();
+}
+
+function toYmd(val) {
+  if (!val) return "";
+  const s = String(val).trim();
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+  const dmy = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  return s;
+}
+
+function formatDateDDMMYYYY(val) {
+  if (!val) return "";
+  const str = String(val).trim();
+  const dmy = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dmy) return str;
+  const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  }
+  return str;
+}
+
+function parseDenomObj(e) {
+  let d = e && e.denominations;
+  if (typeof d === "string") {
+    try { d = JSON.parse(d); } catch (_) { d = {}; }
+  }
+  return d && typeof d === "object" ? d : {};
+}
+
+function getDenomVal(d, key, field) {
+  const item = d[key] ?? d[key.replace(/^n/, "")] ?? null;
+  if (!item || typeof item !== "object") return 0;
+  return Number(item[field] ?? 0);
+}
+
+function loadExistingEntryForSelection() {
+  const selDate = toYmd(document.getElementById("f-date").value);
+  const selEmp = String(document.getElementById("f-emp").value || "").trim().toLowerCase();
+  const statusEl = document.getElementById("status");
+  if (!selDate || !selEmp) return;
+
+  const match = (state.entries || []).find(e =>
+    toYmd(e.date) === selDate &&
+    String(e.employee || "").trim().toLowerCase() === selEmp
+  );
+
+  if (!match) {
+    document.querySelectorAll(".qty-in, .qty-ret, .denom-input").forEach(i => i.value = "");
+    document.getElementById("f-exp").value = "0";
+    document.getElementById("f-dep").value = "0";
+    recalc();
+    statusEl.textContent = "New entry (no saved record for this Date & CSR)";
+    return;
+  }
+
+  if (match.route) document.getElementById("f-route").value = match.route;
+  document.getElementById("f-exp").value = Number(match.expense || 0);
+  document.getElementById("f-dep").value = Number(match.deposit || 0);
+
+  let items = match.items;
+  if (typeof items === "string") {
+    try { items = JSON.parse(items); } catch (_) { items = []; }
+  }
+  items = Array.isArray(items) ? items : [];
+  const itemMap = new Map(items.map(it => [String(it.sku || it.name), it]));
+
+  document.querySelectorAll("#item-rows tr").forEach(tr => {
+    const found = itemMap.get(tr.dataset.sku) || itemMap.get(tr.dataset.name);
+    tr.querySelector(".qty-in").value = found ? Number(found.issueQty || 0) : 0;
+    tr.querySelector(".qty-ret").value = found ? Number(found.returnQty || 0) : 0;
+  });
+
+  const denom = parseDenomObj(match);
+  let restoredAnyDenom = false;
+  document.querySelectorAll(".denom-input").forEach(inp => {
+    const key = inp.dataset.key;
+    const rawEntry = denom[key] ?? denom[key.replace(/^n/, "")] ?? null;
+    const v = rawEntry && typeof rawEntry === "object"
+      ? Number(rawEntry.value ?? rawEntry.qty ?? 0)
+      : Number(rawEntry || 0);
+    inp.value = v > 0 ? v : "";
+    if (v > 0) restoredAnyDenom = true;
+  });
+
+  recalc();
+  if (!restoredAnyDenom && Number(match.cashTotal || 0) > 0) {
+    statusEl.textContent = `Loaded (old row had Cash ৳${Number(match.cashTotal).toLocaleString()}, no note breakdown)`;
+  } else {
+    statusEl.textContent = `Loaded saved entry (${formatDateDDMMYYYY(selDate)} • ${match.employee}) — Save will update`;
+  }
+}
+
+function collectEntry() {
+  const { denom } = recalc();
+  const items = [...document.querySelectorAll("#item-rows tr")].map(tr => ({
+    sku: tr.dataset.sku, name: tr.dataset.name, rate: Number(tr.dataset.rate||0),
+    issueQty: Number(tr.querySelector(".qty-in").value||0),
+    returnQty: Number(tr.querySelector(".qty-ret").value||0)
+  }));
+  return {
+    date: toYmd(document.getElementById("f-date").value),
+    employee: document.getElementById("f-emp").value,
+    route: document.getElementById("f-route").value,
+    expense: Number(document.getElementById("f-exp").value||0),
+    deposit: Number(document.getElementById("f-dep").value||0),
+    cashTotal: denom.cashTotal, notesTotal: denom.notesTotal, mobileTotal: denom.mobileTotal,
+    denominations: denom.breakdown, items
+  };
+}
+
+function setSaveBadge(mode, text) {
+  const el = document.getElementById("save-badge");
+  if (!el) return;
+  el.classList.remove("hidden", "ok", "upd", "err");
+  if (mode === "updated") { el.classList.add("upd"); el.textContent = text || "Updated existing entry"; }
+  else if (mode === "inserted") { el.classList.add("ok"); el.textContent = text || "Inserted new entry"; }
+  else if (mode === "error") { el.classList.add("err"); el.textContent = text || "Save failed"; }
+  else { el.classList.add("hidden"); }
+}
+
+async function saveEntry() {
+  const statusEl = document.getElementById("status");
+  statusEl.textContent = "Saving...";
+  setSaveBadge(null);
+
+  try {
+    const res = await fetch(WEB_APP_URL, {
+      method: "POST",
+      body: JSON.stringify({ action:"save_entry", entry:collectEntry() })
+    }).then(r => r.json());
+
+    if (res.ok) {
+      const isUpdated = res.mode === "updated";
+      statusEl.textContent = isUpdated ? "Updated existing entry in Google Sheets" : "Inserted new entry into Google Sheets";
+      setSaveBadge(isUpdated ? "updated" : "inserted", isUpdated ? "Updated existing entry" : "Inserted new entry");
+      if (res.data) { state = res.data; renderMatrix(); }
+    } else {
+      statusEl.textContent = "Error: " + (res.error || "Unknown error");
+      setSaveBadge("error", "Save failed");
+    }
+  } catch (err) {
+    statusEl.textContent = "Network error: " + String(err);
+    setSaveBadge("error", "Save failed");
+  }
+}
+
+async function saveMaster() {
+  const type = document.getElementById("m-type").value;
+  const c1 = document.getElementById("m-c1").value.trim(), c2 = document.getElementById("m-c2").value.trim(), c3 = document.getElementById("m-c3").value.trim();
+  const row = type === "employee" ? { id:c1, name:c2, phone:c3, active:true }
+    : type === "route" ? { id:c1, name:c2, area:c3, employeeName:"" }
+    : { sku:c1, name:c2, rate:Number(c3||0), active:true };
+  const res = await fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"save_master", pin:adminPin, type, row }) }).then(r=>r.json());
+  if (res.ok && res.data) { state = res.data; renderAll(); alert("Master saved"); }
+}
+
+function renderMasterTable() {
+  const type = document.getElementById("m-type").value;
+  const list = type === "employee" ? state.employees : type === "route" ? state.routes : state.products;
+  const keyField = type === "product" ? "sku" : "id";
+  const thirdField = type === "employee" ? "phone" : type === "route" ? "area" : "rate";
+
+  document.getElementById("master-rows").innerHTML = (list || []).map(item => `
+    <tr>
+      <td>${esc(item[keyField])}</td>
+      <td>${esc(item.name)}</td>
+      <td>${esc(item[thirdField])}</td>
+      <td>
+        <button type="button" onclick="editMasterItem('${esc(item[keyField])}')">Edit</button>
+        <button type="button" onclick="deleteMasterItem('${esc(item[keyField])}')">Delete</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function editMasterItem(key) {
+  const type = document.getElementById("m-type").value;
+  const list = type === "employee" ? state.employees : type === "route" ? state.routes : state.products;
+  const keyField = type === "product" ? "sku" : "id";
+  const item = (list || []).find(x => String(x[keyField]) === String(key));
+  if (!item) return;
+
+  const name = prompt("নতুন Name দিন:", item.name || "");
+  if (name === null) return;
+  const thirdLabel = type === "employee" ? "Phone" : type === "route" ? "Area" : "Rate";
+  const thirdVal = prompt(`নতুন ${thirdLabel} দিন:`, type === "employee" ? item.phone : type === "route" ? item.area : item.rate);
+  if (thirdVal === null) return;
+
+  const row = type === "employee" ? { id:key, name, phone:thirdVal, active:true }
+    : type === "route" ? { id:key, name, area:thirdVal, employeeName:item.employeeName || "" }
+    : { sku:key, name, rate:Number(thirdVal || 0), active:true };
+
+  fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"update_master", pin:adminPin, type, key, row }) })
+    .then(r=>r.json()).then(res => {
+      if (res.ok && res.data) { state = res.data; renderAll(); }
+      else alert("Update failed: " + (res.error || ""));
+    });
+}
+
+function deleteMasterItem(key) {
+  if (!confirm(`${key} ডিলিট করবেন?`)) return;
+  const type = document.getElementById("m-type").value;
+  fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"delete_master", pin:adminPin, type, key }) })
+    .then(r=>r.json()).then(res => {
+      if (res.ok && res.data) { state = res.data; renderAll(); }
+      else alert("Delete failed: " + (res.error || ""));
+    });
+}
+
+function renderMatrix() {
+  document.getElementById("matrix-rows").innerHTML = (state.entries || []).map(e => `
+    <tr>
+      <td>${esc(formatDateDDMMYYYY(e.date))}</td><td>${esc(e.employee)}</td><td>${esc(e.route)}</td>
+      <td>${e.issueTotal||0}</td><td>${e.returnTotal||0}</td><td>${e.salesTotal||0}</td>
+      <td>${e.cashTotal||0}</td><td>${e.grandTotal||0}</td><td>${e.settled||0}</td><td>${e.netDue||0}</td>
+    </tr>
+  `).join("");
+}
+
+function buildCsv() {
+  const denomKeys = ["n1000","n500","n200","n100","n50","n20","n10","n5","n2","n1"];
+  const noteLabels = ["1000","500","200","100","50","20","10","5","2","1"];
+  const headers = [
+    "Date", "Employee", "Route", "Issue", "Return", "Sales",
+    "NotesTotal", "MobileTotal", "CashTotal", "Deposit", "Expense",
+    "GrandTotal", "Settled", "NetDue",
+    ...noteLabels,
+    "bKash", "Nagad"
+  ];
+
+  const rows = [headers];
+  (state.entries || []).forEach(e => {
+    const d = parseDenomObj(e);
+    const notesTotal = Number(e.notesTotal ?? denomKeys.reduce((s, k) => s + getDenomVal(d, k, "total"), 0));
+    const bkash = getDenomVal(d, "bkash", "total") || getDenomVal(d, "bkash", "value");
+    const nagad = getDenomVal(d, "nagad", "total") || getDenomVal(d, "nagad", "value");
+    const mobileTotal = Number(e.mobileTotal ?? (bkash + nagad));
+    const cashTotal = Number(e.cashTotal ?? (notesTotal + mobileTotal));
+
+    rows.push([
+      formatDateDDMMYYYY(e.date),
+      e.employee,
+      e.route,
+      e.issueTotal || 0,
+      e.returnTotal || 0,
+      e.salesTotal || 0,
+      notesTotal,
+      mobileTotal,
+      cashTotal,
+      e.deposit || 0,
+      e.expense || 0,
+      e.grandTotal || 0,
+      e.settled || 0,
+      e.netDue || 0,
+      ...denomKeys.map(k => getDenomVal(d, k, "value") || getDenomVal(d, k, "qty")),
+      bkash,
+      nagad
+    ]);
+  });
+
+  return rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+}
+
+function downloadCsv() {
+  const blob = new Blob(["\uFEFF" + buildCsv()], { type:"text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Tahi_CSR_Summary_${Date.now()}.csv`;
+  a.click();
+}
+
+async function syncCsvToDrive() {
+  const res = await fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"upload_csv", fileName:`Tahi_CSR_Summary_${Date.now()}.csv`, csvText:buildCsv() }) }).then(r=>r.json());
+  document.getElementById("status").textContent = res.ok ? ("Uploaded: " + res.file.name) : ("Sync failed: " + res.error);
+}
+
+function esc(s) { return String(s??"").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+loadBootstrap();
+</script>
+</body>
+</html>
