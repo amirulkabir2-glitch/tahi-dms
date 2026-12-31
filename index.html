@@ -561,18 +561,68 @@ function renderMatrix() {
 }
 
 function buildCsv() {
+  const prodList = (state.products && state.products.length)
+    ? state.products
+    : [
+        { sku: "P1", name: "Black" },
+        { sku: "P2", name: "FKB" },
+        { sku: "P3", name: "FKR" },
+        { sku: "P4", name: "DG" },
+        { sku: "P5", name: "PG" }
+      ];
+  const prodNames = prodList.map(p => p.name);
+  const blanks = (n) => Array(n).fill("");
+
   const denomKeys = ["n1000","n500","n200","n100","n50","n20","n10","n5","n2","n1"];
   const noteLabels = ["1000","500","200","100","50","20","10","5","2","1"];
-  const headers = [
-    "Date", "Employee", "Route", "Issue", "Return", "Sales",
+
+  const headerRow1 = [
+    "", "", "",
+    "Issue", ...blanks(prodNames.length - 1),
+    "Return", ...blanks(prodNames.length - 1),
+    "Sales", ...blanks(prodNames.length - 1),
+    "", "", "", "", "", "", "", "",
+    ...blanks(noteLabels.length),
+    "", ""
+  ];
+
+  const headerRow2 = [
+    "Date", "Employee", "Route",
+    ...prodNames,
+    ...prodNames,
+    ...prodNames,
     "NotesTotal", "MobileTotal", "CashTotal", "Deposit", "Expense",
     "GrandTotal", "Settled", "NetDue",
     ...noteLabels,
     "bKash", "Nagad"
   ];
 
-  const rows = [headers];
+  const rows = [headerRow1, headerRow2];
+
   (state.entries || []).forEach(e => {
+    let items = e.items;
+    if (typeof items === "string") {
+      try { items = JSON.parse(items); } catch (_) { items = []; }
+    }
+    items = Array.isArray(items) ? items : [];
+    const itemMap = new Map(items.map(it => [String(it.sku || it.name), it]));
+
+    const getProdItem = (p) => itemMap.get(String(p.sku)) || itemMap.get(String(p.name)) || null;
+
+    const issueCols = prodList.map(p => {
+      const it = getProdItem(p);
+      return it ? Number(it.issueQty || 0) : 0;
+    });
+    const returnCols = prodList.map(p => {
+      const it = getProdItem(p);
+      return it ? Number(it.returnQty || 0) : 0;
+    });
+    const salesCols = prodList.map(p => {
+      const it = getProdItem(p);
+      if (!it) return 0;
+      return Math.max(0, Number(it.issueQty || 0) - Number(it.returnQty || 0));
+    });
+
     const d = parseDenomObj(e);
     const notesTotal = Number(e.notesTotal ?? denomKeys.reduce((s, k) => s + getDenomVal(d, k, "total"), 0));
     const bkash = getDenomVal(d, "bkash", "total") || getDenomVal(d, "bkash", "value");
@@ -584,9 +634,9 @@ function buildCsv() {
       formatDateDDMMYYYY(e.date),
       e.employee,
       e.route,
-      e.issueTotal || 0,
-      e.returnTotal || 0,
-      e.salesTotal || 0,
+      ...issueCols,
+      ...returnCols,
+      ...salesCols,
       notesTotal,
       mobileTotal,
       cashTotal,
@@ -602,14 +652,6 @@ function buildCsv() {
   });
 
   return rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
-}
-
-function downloadCsv() {
-  const blob = new Blob(["\uFEFF" + buildCsv()], { type:"text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `Tahi_CSR_Summary_${Date.now()}.csv`;
-  a.click();
 }
 
 async function syncCsvToDrive() {
