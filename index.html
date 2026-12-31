@@ -214,13 +214,12 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
       <div>
         <h3 style="margin:0">Select WhatsApp Recipients</h3>
-        <div class="muted" style="margin:0">Choose one or more contacts, then open WhatsApp</div>
+        <div class="muted" style="margin:0">Check the contacts you want to message, then click their WhatsApp button</div>
       </div>
       <button type="button" onclick="closeWhatsAppModal()">Close</button>
     </div>
 
     <div class="wa-actions" style="margin-top:10px">
-      <button type="button" onclick="selectWaDefaults()">E1 + E2</button>
       <button type="button" onclick="selectAllWa()">Select All</button>
       <button type="button" onclick="clearWaRecipients()">Clear</button>
       <button type="button" onclick="copyWaPreview()">Copy Message</button>
@@ -254,7 +253,7 @@ const DENOMS = [
 
 let state = { employees: [], routes: [], products: [], entries: [] };
 let adminPin = "";
-let selectedWaIds = ["E1", "E2"];
+let selectedWaIds = [];
 
 document.getElementById("f-date").value = new Date().toISOString().slice(0, 10);
 document.getElementById("f-date").addEventListener("change", loadExistingEntryForSelection);
@@ -722,6 +721,7 @@ async function copyTextSafe(text) {
 }
 
 async function openWhatsAppModal() {
+  selectedWaIds = [];
   const text = buildWhatsAppReportText();
   const copied = await copyTextSafe(text);
   const preview = document.getElementById("wa-preview");
@@ -779,12 +779,6 @@ function onWaSelectionChange() {
   renderWaLaunchLinks();
 }
 
-function selectWaDefaults() {
-  selectedWaIds = ["E1", "E2"];
-  renderWaModalList();
-  renderWaLaunchLinks();
-}
-
 function selectAllWa() {
   const emps = (state && Array.isArray(state.employees)) ? state.employees : [];
   selectedWaIds = emps
@@ -817,7 +811,7 @@ function renderWaLaunchLinks() {
 
   const targets = getMasterPhonesByIds(selectedWaIds);
   if (!targets.length) {
-    box.innerHTML = `<span class="muted" style="margin:0">Select at least one employee with a valid phone number.</span>`;
+    box.innerHTML = `<span class="muted" style="margin:0">No recipient selected. Check one or more contacts above.</span>`;
     return;
   }
 
