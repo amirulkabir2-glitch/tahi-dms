@@ -83,39 +83,37 @@
     .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
     .modal-backdrop{
-      position:fixed;inset:0;background:rgba(2,6,23,.78);
+      position:fixed;inset:0;background:rgba(2,6,23,.72);
       display:flex;align-items:center;justify-content:center;padding:16px;z-index:999
     }
     .modal-backdrop.hidden{display:none}
     .fwd-modal{
-      width:min(460px,100%);max-height:90vh;display:flex;flex-direction:column;
-      background:#0b1426;border:1px solid var(--line);border-radius:18px;overflow:hidden
+      width:min(430px,100%);max-height:88vh;display:flex;flex-direction:column;
+      background:#0b1426;border:1px solid var(--line);border-radius:16px;overflow:hidden
     }
     .fwd-head{
       display:flex;align-items:center;justify-content:space-between;gap:10px;
       padding:14px 16px;border-bottom:1px solid var(--line);background:#091120
     }
     .fwd-search-wrap{padding:10px 14px;border-bottom:1px solid var(--line)}
-    .fwd-search{width:100%;padding:9px 12px;border-radius:10px}
-    .fwd-list{padding:8px 10px;overflow:auto;max-height:300px}
-    .fwd-row{
-      display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;
-      cursor:pointer;border:1px solid transparent
+    .fwd-search{
+      width:100%;padding:9px 12px;border-radius:999px;
+      border:1px solid #22c55e;background:#060c18
     }
-    .fwd-row:hover{background:#0f1d38;border-color:var(--line)}
-    .fwd-chk{width:18px;height:18px;accent-color:#22c55e;cursor:pointer}
+    .fwd-list{padding:6px 8px;overflow:auto;flex:1}
+    .fwd-row{
+      display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px;
+      cursor:pointer
+    }
+    .fwd-row:hover{background:#101e38}
+    .fwd-chk{width:18px;height:18px;accent-color:#22c55e;cursor:pointer;flex:0 0 auto}
     .fwd-avatar{
-      width:38px;height:38px;border-radius:999px;background:#162b52;border:1px solid #2e569c;
+      width:40px;height:40px;border-radius:999px;background:#162b52;border:1px solid #2e569c;
       display:grid;place-items:center;font-weight:700;font-size:13px;color:#bfdbfe;flex:0 0 auto
     }
     .fwd-foot{
-      padding:12px 14px;border-top:1px solid var(--line);background:#091120;
+      padding:10px 14px;border-top:1px solid var(--line);background:#091120;
       display:flex;flex-direction:column;gap:8px
-    }
-    .fwd-preview{
-      width:100%;min-height:84px;max-height:130px;background:#060c18;color:var(--text);
-      border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;
-      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
     }
     .fwd-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 
@@ -229,26 +227,25 @@
   <div class="fwd-modal">
     <div class="fwd-head">
       <div style="display:flex;align-items:center;gap:10px">
-        <button type="button" onclick="closeWhatsAppModal()" style="padding:5px 10px">X</button>
+        <button type="button" onclick="closeWhatsAppModal()" style="padding:4px 10px">X</button>
         <div>
-          <div style="font-size:15px;font-weight:700">Forward report to</div>
+          <div style="font-size:15px;font-weight:700">Forward message to</div>
           <div id="wa-sel-count" class="muted" style="margin:0">0 selected</div>
         </div>
       </div>
       <div style="display:flex;gap:6px">
-        <button type="button" onclick="clearWaRecipients()" style="padding:6px 10px;font-size:12px">Clear</button>
-        <button type="button" onclick="copyWaPreview()" style="padding:6px 10px;font-size:12px">Copy</button>
+        <button type="button" onclick="clearWaRecipients()" style="padding:5px 9px;font-size:12px">Clear</button>
+        <button type="button" onclick="copyWaPreview()" style="padding:5px 9px;font-size:12px">Copy</button>
       </div>
     </div>
 
     <div class="fwd-search-wrap">
-      <input id="wa-search" class="fwd-search" placeholder="Search name, ID or phone" oninput="renderWaModalList()">
+      <input id="wa-search" class="fwd-search" placeholder="Search name, number or ID" oninput="renderWaModalList()">
     </div>
 
     <div id="wa-modal-list" class="fwd-list"></div>
 
     <div class="fwd-foot">
-      <textarea id="wa-preview" class="fwd-preview" readonly></textarea>
       <div id="wa-launch-links" class="fwd-chips"></div>
     </div>
   </div>
@@ -274,6 +271,7 @@ const DENOMS = [
 let state = { employees: [], routes: [], products: [], entries: [] };
 let adminPin = "";
 let selectedWaIds = [];
+let currentWaText = "";
 
 document.getElementById("f-date").value = new Date().toISOString().slice(0, 10);
 document.getElementById("f-date").addEventListener("change", loadExistingEntryForSelection);
@@ -745,10 +743,8 @@ async function openWhatsAppModal() {
   const searchEl = document.getElementById("wa-search");
   if (searchEl) searchEl.value = "";
 
-  const text = buildWhatsAppReportText();
-  const copied = await copyTextSafe(text);
-  const preview = document.getElementById("wa-preview");
-  if (preview) preview.value = text;
+  currentWaText = buildWhatsAppReportText();
+  const copied = await copyTextSafe(currentWaText);
 
   renderWaModalList();
   renderWaLaunchLinks();
@@ -807,7 +803,7 @@ function renderWaModalList() {
         <div class="fwd-avatar">${esc(getInitials(e.name))}</div>
         <div style="min-width:0;flex:1">
           <div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.name || id)}</div>
-          <div class="muted" style="margin:0">${esc(id)} • ${esc(rawPhone || "No phone")}</div>
+          <div class="muted" style="margin:0">${esc(rawPhone || "No phone")}</div>
         </div>
       </label>
     `;
@@ -837,9 +833,7 @@ function clearWaRecipients() {
 }
 
 async function copyWaPreview() {
-  const preview = document.getElementById("wa-preview");
-  const text = preview ? preview.value : buildWhatsAppReportText();
-  const ok = await copyTextSafe(text);
+  const ok = await copyTextSafe(currentWaText || buildWhatsAppReportText());
   const statusEl = document.getElementById("status");
   if (statusEl) statusEl.textContent = ok ? "Report copied to clipboard" : "Copy failed";
 }
@@ -847,20 +841,18 @@ async function copyWaPreview() {
 function renderWaLaunchLinks() {
   const box = document.getElementById("wa-launch-links");
   if (!box) return;
-  const preview = document.getElementById("wa-preview");
-  const text = preview ? preview.value : buildWhatsAppReportText();
-  const encoded = encodeURIComponent(text);
+  const encoded = encodeURIComponent(currentWaText || buildWhatsAppReportText());
 
   const targets = getMasterPhonesByIds(selectedWaIds);
   if (!targets.length) {
-    box.innerHTML = `<span class="muted" style="margin:0">Select one or more contacts above to send.</span>`;
+    box.innerHTML = `<span class="muted" style="margin:0">Select a contact above to send.</span>`;
     return;
   }
 
   box.innerHTML = targets.map((t, idx) => {
     const cls = idx === 0 ? "ok" : "primary";
     const url = `https://wa.me/${t.phone}?text=${encoded}`;
-    return `<a class="badge ${cls}" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 12px">Send to ${esc(t.id)}</a>`;
+    return `<a class="badge ${cls}" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 12px">Send to ${esc(t.name || t.id)}</a>`;
   }).join("");
 }
 
