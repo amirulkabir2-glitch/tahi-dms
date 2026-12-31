@@ -87,21 +87,37 @@
       display:flex;align-items:center;justify-content:center;padding:16px;z-index:999
     }
     .modal-backdrop.hidden{display:none}
-    .modal-card{
-      width:min(680px,100%);max-height:90vh;overflow:auto;
-      background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px
+    .fwd-modal{
+      width:min(460px,100%);max-height:90vh;display:flex;flex-direction:column;
+      background:#0b1426;border:1px solid var(--line);border-radius:18px;overflow:hidden
     }
-    .wa-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin:12px 0}
-    .wa-item{
-      display:flex;gap:8px;align-items:center;padding:10px 12px;
-      background:#091120;border:1px solid var(--line);border-radius:12px;cursor:pointer
+    .fwd-head{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      padding:14px 16px;border-bottom:1px solid var(--line);background:#091120
     }
-    .wa-preview{
-      width:100%;min-height:170px;background:#091120;color:var(--text);
-      border:1px solid var(--line);border-radius:12px;padding:10px 12px;
-      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px
+    .fwd-search-wrap{padding:10px 14px;border-bottom:1px solid var(--line)}
+    .fwd-search{width:100%;padding:9px 12px;border-radius:10px}
+    .fwd-list{padding:8px 10px;overflow:auto;max-height:300px}
+    .fwd-row{
+      display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;
+      cursor:pointer;border:1px solid transparent
     }
-    .wa-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+    .fwd-row:hover{background:#0f1d38;border-color:var(--line)}
+    .fwd-chk{width:18px;height:18px;accent-color:#22c55e;cursor:pointer}
+    .fwd-avatar{
+      width:38px;height:38px;border-radius:999px;background:#162b52;border:1px solid #2e569c;
+      display:grid;place-items:center;font-weight:700;font-size:13px;color:#bfdbfe;flex:0 0 auto
+    }
+    .fwd-foot{
+      padding:12px 14px;border-top:1px solid var(--line);background:#091120;
+      display:flex;flex-direction:column;gap:8px
+    }
+    .fwd-preview{
+      width:100%;min-height:84px;max-height:130px;background:#060c18;color:var(--text);
+      border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
+    }
+    .fwd-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 
     @media (max-width:1024px){
       .split{grid-template-columns:1fr}
@@ -210,27 +226,31 @@
 </div>
 
 <div id="wa-modal" class="modal-backdrop hidden" onclick="backdropCloseWaModal(event)">
-  <div class="modal-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-      <div>
-        <h3 style="margin:0">Select WhatsApp Recipients</h3>
-        <div class="muted" style="margin:0">Check the contacts you want to message, then click their WhatsApp button</div>
+  <div class="fwd-modal">
+    <div class="fwd-head">
+      <div style="display:flex;align-items:center;gap:10px">
+        <button type="button" onclick="closeWhatsAppModal()" style="padding:5px 10px">X</button>
+        <div>
+          <div style="font-size:15px;font-weight:700">Forward report to</div>
+          <div id="wa-sel-count" class="muted" style="margin:0">0 selected</div>
+        </div>
       </div>
-      <button type="button" onclick="closeWhatsAppModal()">Close</button>
+      <div style="display:flex;gap:6px">
+        <button type="button" onclick="clearWaRecipients()" style="padding:6px 10px;font-size:12px">Clear</button>
+        <button type="button" onclick="copyWaPreview()" style="padding:6px 10px;font-size:12px">Copy</button>
+      </div>
     </div>
 
-    <div class="wa-actions" style="margin-top:10px">
-      <button type="button" onclick="selectAllWa()">Select All</button>
-      <button type="button" onclick="clearWaRecipients()">Clear</button>
-      <button type="button" onclick="copyWaPreview()">Copy Message</button>
+    <div class="fwd-search-wrap">
+      <input id="wa-search" class="fwd-search" placeholder="Search name, ID or phone" oninput="renderWaModalList()">
     </div>
 
-    <div id="wa-modal-list" class="wa-list"></div>
+    <div id="wa-modal-list" class="fwd-list"></div>
 
-    <div class="muted">Report Preview</div>
-    <textarea id="wa-preview" class="wa-preview" readonly></textarea>
-
-    <div id="wa-launch-links" class="wa-actions"></div>
+    <div class="fwd-foot">
+      <textarea id="wa-preview" class="fwd-preview" readonly></textarea>
+      <div id="wa-launch-links" class="fwd-chips"></div>
+    </div>
   </div>
 </div>
 
@@ -722,6 +742,9 @@ async function copyTextSafe(text) {
 
 async function openWhatsAppModal() {
   selectedWaIds = [];
+  const searchEl = document.getElementById("wa-search");
+  if (searchEl) searchEl.value = "";
+
   const text = buildWhatsAppReportText();
   const copied = await copyTextSafe(text);
   const preview = document.getElementById("wa-preview");
@@ -746,45 +769,64 @@ function backdropCloseWaModal(ev) {
   if (ev.target && ev.target.id === "wa-modal") closeWhatsAppModal();
 }
 
+function getInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "WA";
+  return (parts[0][0] + (parts[1]?.[0] || "")).toUpperCase();
+}
+
 function renderWaModalList() {
   const box = document.getElementById("wa-modal-list");
   if (!box) return;
+  const q = String(document.getElementById("wa-search")?.value || "").trim().toLowerCase();
   const emps = (state && Array.isArray(state.employees)) ? state.employees : [];
 
-  if (!emps.length) {
-    box.innerHTML = `<div class="muted">No employees in Admin Master</div>`;
+  const filtered = emps.filter(e => {
+    if (!q) return true;
+    const id = String(e.id || "").toLowerCase();
+    const name = String(e.name || "").toLowerCase();
+    const phone = formatPhoneDisplay(e.phone).toLowerCase();
+    return id.includes(q) || name.includes(q) || phone.includes(q);
+  });
+
+  if (!filtered.length) {
+    box.innerHTML = `<div class="muted" style="padding:10px">No matching contacts</div>`;
+    updateWaCount();
     return;
   }
 
-  box.innerHTML = emps.map(e => {
+  box.innerHTML = filtered.map(e => {
     const id = String(e.id || "").trim().toUpperCase();
     const rawPhone = formatPhoneDisplay(e.phone);
     const waPhone = normalizeWaPhone(e.phone);
     const checked = selectedWaIds.includes(id) ? "checked" : "";
     const disabled = waPhone ? "" : "disabled";
     return `
-      <label class="wa-item" style="opacity:${waPhone ? "1" : "0.5"}">
-        <input type="checkbox" class="wa-modal-chk" value="${esc(id)}" ${checked} ${disabled} onchange="onWaSelectionChange()">
-        <div>
-          <div style="font-size:13px;font-weight:700">${esc(id)} — ${esc(e.name || "")}</div>
-          <div class="muted" style="margin:0">${esc(rawPhone || "No phone")}</div>
+      <label class="fwd-row" style="opacity:${waPhone ? "1" : "0.5"}">
+        <input type="checkbox" class="fwd-chk wa-modal-chk" value="${esc(id)}" ${checked} ${disabled} onchange="onWaSelectionChange()">
+        <div class="fwd-avatar">${esc(getInitials(e.name))}</div>
+        <div style="min-width:0;flex:1">
+          <div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.name || id)}</div>
+          <div class="muted" style="margin:0">${esc(id)} • ${esc(rawPhone || "No phone")}</div>
         </div>
       </label>
     `;
   }).join("");
+
+  updateWaCount();
+}
+
+function updateWaCount() {
+  const el = document.getElementById("wa-sel-count");
+  if (el) el.textContent = `${selectedWaIds.length} selected`;
 }
 
 function onWaSelectionChange() {
-  selectedWaIds = [...document.querySelectorAll(".wa-modal-chk:checked")].map(i => String(i.value).toUpperCase());
-  renderWaLaunchLinks();
-}
-
-function selectAllWa() {
-  const emps = (state && Array.isArray(state.employees)) ? state.employees : [];
-  selectedWaIds = emps
-    .filter(e => normalizeWaPhone(e.phone))
-    .map(e => String(e.id || "").trim().toUpperCase());
-  renderWaModalList();
+  const visibleIds = new Set([...document.querySelectorAll(".wa-modal-chk")].map(i => String(i.value).toUpperCase()));
+  const checkedVisible = new Set([...document.querySelectorAll(".wa-modal-chk:checked")].map(i => String(i.value).toUpperCase()));
+  const kept = selectedWaIds.filter(id => !visibleIds.has(id));
+  selectedWaIds = [...new Set([...kept, ...checkedVisible])];
+  updateWaCount();
   renderWaLaunchLinks();
 }
 
@@ -811,14 +853,14 @@ function renderWaLaunchLinks() {
 
   const targets = getMasterPhonesByIds(selectedWaIds);
   if (!targets.length) {
-    box.innerHTML = `<span class="muted" style="margin:0">No recipient selected. Check one or more contacts above.</span>`;
+    box.innerHTML = `<span class="muted" style="margin:0">Select one or more contacts above to send.</span>`;
     return;
   }
 
   box.innerHTML = targets.map((t, idx) => {
     const cls = idx === 0 ? "ok" : "primary";
     const url = `https://wa.me/${t.phone}?text=${encoded}`;
-    return `<a class="badge ${cls}" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:9px 14px">Open ${esc(t.id)} (${esc(t.name)})</a>`;
+    return `<a class="badge ${cls}" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 12px">Send to ${esc(t.id)}</a>`;
   }).join("");
 }
 
