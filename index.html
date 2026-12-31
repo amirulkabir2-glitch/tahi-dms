@@ -177,9 +177,9 @@
     </div>
 
     <div class="footer-bar">
-      <div class="kpi"><span class="muted" style="margin:0">Grand Total (Sales + Exp)</span><strong id="k-grand">৳0</strong></div>
-      <div class="kpi"><span class="muted" style="margin:0">Settled (Cash + Dep)</span><strong id="k-settled">৳0</strong></div>
-      <div class="kpi"><span class="muted" style="margin:0">Net Due</span><strong id="k-due">৳0</strong></div>
+      <div class="kpi"><span class="muted" style="margin:0">Grand Total (Sales)</span><strong id="k-grand">৳0</strong></div>
+      <div class="kpi"><span class="muted" style="margin:0">Settled (Cash)</span><strong id="k-settled">৳0</strong></div>
+      <div class="kpi"><span class="muted" style="margin:0">Net Due (Sales - Cash - Exp)</span><strong id="k-due">৳0</strong></div>
       <div class="actions">
         <button class="primary" onclick="saveEntry()">Save Entry</button>
         <button type="button" class="ok" onclick="openWhatsAppModal()">Send to WhatsApp</button>
@@ -194,7 +194,7 @@
     <h3 style="margin-top:0">CSR Information Matrix</h3>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Date</th><th>CSR</th><th>Route</th><th>Issue</th><th>Return</th><th>Sales</th><th>Cash</th><th>Grand Total</th><th>Settled</th><th>Net Due</th></tr></thead>
+        <thead><tr><th>Date</th><th>CSR</th><th>Route</th><th>Issue</th><th>Return</th><th>Sales</th><th>Cash</th><th>Deposit</th><th>Expense</th><th>Grand Total</th><th>Settled</th><th>Net Due</th></tr></thead>
         <tbody id="matrix-rows"></tbody>
       </table>
     </div>
@@ -385,12 +385,13 @@ function recalc() {
 
   const exp = Math.max(0, Number(document.getElementById("f-exp").value || 0));
   const dep = Math.max(0, Number(document.getElementById("f-dep").value || 0));
-  const grand = sales + exp;
-  const settled = denom.cashTotal + dep;
+  const grand = sales;
+  const settled = denom.cashTotal;
+  const due = sales - denom.cashTotal - exp;
   document.getElementById("k-grand").textContent = "৳" + grand.toLocaleString();
   document.getElementById("k-settled").textContent = "৳" + settled.toLocaleString();
-  document.getElementById("k-due").textContent = "৳" + (grand - settled).toLocaleString();
-  return { sales, denom };
+  document.getElementById("k-due").textContent = "৳" + due.toLocaleString();
+  return { sales, denom, exp, dep, grand, settled, due };
 }
 
 ["f-exp","f-dep"].forEach(id => document.addEventListener("input", e => { if (e.target?.id === id) recalc(); }));
@@ -510,7 +511,7 @@ function loadExistingEntryForSelection() {
 }
 
 function collectEntry() {
-  const { denom } = recalc();
+  const { sales, denom, exp, dep, grand, settled, due } = recalc();
   const items = [...document.querySelectorAll("#item-rows tr")].map(tr => ({
     sku: tr.dataset.sku, name: tr.dataset.name, rate: Number(tr.dataset.rate||0),
     issueQty: Number(tr.querySelector(".qty-in").value||0),
@@ -520,10 +521,17 @@ function collectEntry() {
     date: toYmd(document.getElementById("f-date").value),
     employee: document.getElementById("f-emp").value,
     route: document.getElementById("f-route").value,
-    expense: Number(document.getElementById("f-exp").value||0),
-    deposit: Number(document.getElementById("f-dep").value||0),
-    cashTotal: denom.cashTotal, notesTotal: denom.notesTotal, mobileTotal: denom.mobileTotal,
-    denominations: denom.breakdown, items
+    expense: exp,
+    deposit: dep,
+    salesTotal: sales,
+    cashTotal: denom.cashTotal,
+    notesTotal: denom.notesTotal,
+    mobileTotal: denom.mobileTotal,
+    grandTotal: grand,
+    settled,
+    netDue: due,
+    denominations: denom.breakdown,
+    items
   };
 }
 
@@ -633,13 +641,22 @@ function deleteMasterItem(key) {
 }
 
 function renderMatrix() {
-  document.getElementById("matrix-rows").innerHTML = (state.entries || []).map(e => `
-    <tr>
-      <td>${esc(formatDateDDMMYYYY(e.date))}</td><td>${esc(e.employee)}</td><td>${esc(e.route)}</td>
-      <td>${e.issueTotal||0}</td><td>${e.returnTotal||0}</td><td>${e.salesTotal||0}</td>
-      <td>${e.cashTotal||0}</td><td>${e.grandTotal||0}</td><td>${e.settled||0}</td><td>${e.netDue||0}</td>
-    </tr>
-  `).join("");
+  document.getElementById("matrix-rows").innerHTML = (state.entries || []).map(e => {
+    const sales = Number(e.salesTotal || 0);
+    const cash = Number(e.cashTotal || 0);
+    const exp = Number(e.expense || 0);
+    const dep = Number(e.deposit || 0);
+    const grand = sales;
+    const settled = cash;
+    const due = sales - cash - exp;
+    return `
+      <tr>
+        <td>${esc(formatDateDDMMYYYY(e.date))}</td><td>${esc(e.employee)}</td><td>${esc(e.route)}</td>
+        <td>${e.issueTotal||0}</td><td>${e.returnTotal||0}</td><td>${sales}</td>
+        <td>${cash}</td><td>${dep}</td><td>${exp}</td><td>${grand}</td><td>${settled}</td><td>${due}</td>
+      </tr>
+    `;
+  }).join("");
 }
 
 function normalizeWaPhone(raw) {
@@ -932,6 +949,16 @@ function buildCsv() {
     const nagad = getDenomVal(d, "nagad", "total") || getDenomVal(d, "nagad", "value");
     const mobileTotal = Number((e && e.mobileTotal != null) ? e.mobileTotal : (bkash + nagad));
     const cashTotal = Number((e && e.cashTotal != null) ? e.cashTotal : (notesTotal + mobileTotal));
+    const salesTotal = Number(
+      (e && e.salesTotal != null)
+        ? e.salesTotal
+        : prodList.reduce((s, p, idx) => s + Number(salesCols[idx] || 0) * Number(p.rate || 0), 0)
+    );
+    const expVal = Number(e.expense || 0);
+    const depVal = Number(e.deposit || 0);
+    const grandVal = salesTotal;
+    const settledVal = cashTotal;
+    const dueVal = salesTotal - cashTotal - expVal;
 
     rows.push([
       formatDateDDMMYYYY(e.date),
@@ -943,11 +970,11 @@ function buildCsv() {
       notesTotal,
       mobileTotal,
       cashTotal,
-      e.deposit || 0,
-      e.expense || 0,
-      e.grandTotal || 0,
-      e.settled || 0,
-      e.netDue || 0,
+      depVal,
+      expVal,
+      grandVal,
+      settledVal,
+      dueVal,
       ...denomKeys.map(k => getDenomVal(d, k, "value") || getDenomVal(d, k, "qty")),
       bkash,
       nagad
