@@ -153,6 +153,18 @@
         <span id="status" class="muted" style="margin:0">Ready</span>
       </div>
     </div>
+
+    <div id="wa-picker" class="card" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <span class="muted" style="margin:0">Send to:</span>
+      <div id="wa-recipients" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
+      <button type="button" onclick="selectWaDefaults()">E1 + E2</button>
+      <button type="button" onclick="clearWaRecipients()">Clear</button>
+    </div>
+
+    <div id="wa-bar" class="card hidden" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <span class="muted" style="margin:0">Report copied. Open WhatsApp:</span>
+      <div id="wa-links" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
+    </div>
   </div>
 
   <div id="tab-matrix" class="card hidden">
@@ -207,6 +219,7 @@ const DENOMS = [
 
 let state = { employees: [], routes: [], products: [], entries: [] };
 let adminPin = "";
+let selectedWaIds = ["E1", "E2"];
 
 document.getElementById("f-date").value = new Date().toISOString().slice(0, 10);
 document.getElementById("f-date").addEventListener("change", loadExistingEntryForSelection);
@@ -246,7 +259,7 @@ async function loadBootstrap() {
 }
 
 function seedFallback() {
-  state.employees = [{ id:"E1", name:"Nur M Rana", phone:"01343399695" }, { id:"E2", name:"MD Sayed", phone:"01817791356" }];
+  state.employees = [{ id:"E1", name:"Md Lavlu Hasan", phone:"01329415899" }, { id:"E2", name:"MD Sayed", phone:"01817791356" }];
   state.routes = [{ id:"R1", name:"Bangla Bazar", area:"Cox's Bazar" }];
   state.products = [
     { sku:"P1", name:"Black", rate:6.5 },
@@ -263,6 +276,7 @@ function renderAll() {
   renderItems();
   renderMatrix();
   renderMasterTable();
+  renderWaRecipients();
   loadExistingEntryForSelection();
 }
 
@@ -652,6 +666,45 @@ function getMasterPhonesByIds(ids) {
     .filter(x => x.phone);
 }
 
+function renderWaRecipients() {
+  const box = document.getElementById("wa-recipients");
+  if (!box) return;
+  const emps = (state && Array.isArray(state.employees)) ? state.employees : [];
+
+  if (!emps.length) {
+    box.innerHTML = `<span class="muted" style="margin:0">No employees</span>`;
+    return;
+  }
+
+  box.innerHTML = emps.map(e => {
+    const id = String(e.id || "").trim();
+    const phone = normalizeWaPhone(e.phone);
+    const checked = selectedWaIds.includes(id.toUpperCase()) ? "checked" : "";
+    const disabled = phone ? "" : "disabled";
+    const label = `${id} - ${e.name || ""}`;
+    return `
+      <label style="display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;cursor:pointer;opacity:${phone ? "1" : "0.5"}">
+        <input type="checkbox" class="wa-chk" value="${esc(id)}" ${checked} ${disabled} onchange="syncWaSelection()">
+        <span>${esc(label)}</span>
+      </label>
+    `;
+  }).join("");
+}
+
+function syncWaSelection() {
+  selectedWaIds = [...document.querySelectorAll(".wa-chk:checked")].map(i => String(i.value).toUpperCase());
+}
+
+function selectWaDefaults() {
+  selectedWaIds = ["E1", "E2"];
+  renderWaRecipients();
+}
+
+function clearWaRecipients() {
+  selectedWaIds = [];
+  renderWaRecipients();
+}
+
 async function copyTextSafe(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     try {
@@ -676,31 +729,34 @@ async function sendToWhatsApp() {
   const text = buildWhatsAppReportText();
   const copied = await copyTextSafe(text);
 
-  const targets = getMasterPhonesByIds(["E1", "E2"]);
+  const ids = selectedWaIds.length ? selectedWaIds : ["E1", "E2"];
+  const targets = getMasterPhonesByIds(ids);
+
   if (!targets.length) {
-    if (statusEl) statusEl.textContent = copied ? "Copied report (E1/E2 phone missing)" : "E1/E2 phone missing";
-    alert("E1/E2 phone number not found in Admin Master.");
+    if (statusEl) statusEl.textContent = copied ? "Copied report (no valid phone selected)" : "No valid phone selected";
+    alert("Select at least one employee with a valid phone number.");
     return;
   }
 
   const encoded = encodeURIComponent(text);
-  const firstUrl = `https://wa.me/${targets[0].phone}?text=${encoded}`;
-  window.open(firstUrl, "_blank", "noopener,noreferrer");
+  const waBar = document.getElementById("wa-bar");
+  const linksBox = document.getElementById("wa-links");
 
-  if (targets.length > 1) {
-    const secondUrl = `https://wa.me/${targets[1].phone}?text=${encoded}`;
-    setTimeout(() => {
-      const win2 = window.open(secondUrl, "_blank", "noopener,noreferrer");
-      if (!win2 && statusEl) {
-        statusEl.textContent = `Copied & opened E1. Pop-up blocked for E2 (${targets[1].phone})`;
-      }
-    }, 600);
+  if (linksBox) {
+    linksBox.innerHTML = targets.map((t, idx) => {
+      const cls = idx === 0 ? "badge ok" : "badge upd";
+      const url = `https://wa.me/${t.phone}?text=${encoded}`;
+      return `<a class="${cls}" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open ${esc(t.id)} (${esc(formatPhoneDisplay(t.phone))})</a>`;
+    }).join("");
   }
+  if (waBar) waBar.classList.remove("hidden");
+
+  window.open(`https://wa.me/${targets[0].phone}?text=${encoded}`, "_blank", "noopener,noreferrer");
 
   if (statusEl) {
-    statusEl.textContent = copied
-      ? `Report copied & sent to ${targets.map(t => t.id).join(", ")}`
-      : `Opened WhatsApp for ${targets.map(t => t.id).join(", ")}`;
+    statusEl.textContent = targets.length > 1
+      ? `Copied. Opened ${targets[0].id}; click others in bar`
+      : `Copied. Opened ${targets[0].id}`;
   }
 }
 
