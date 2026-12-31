@@ -147,6 +147,7 @@
       <div class="kpi"><span class="muted" style="margin:0">Net Due</span><strong id="k-due">৳0</strong></div>
       <div class="actions">
         <button class="primary" onclick="saveEntry()">Save Entry</button>
+        <button type="button" class="ok" onclick="sendToWhatsApp()">Send to WhatsApp</button>
         <button type="button" onclick="clearEntry()">Clear</button>
         <span id="save-badge" class="badge hidden"></span>
         <span id="status" class="muted" style="margin:0">Ready</span>
@@ -245,7 +246,7 @@ async function loadBootstrap() {
 }
 
 function seedFallback() {
-  state.employees = [{ id:"E1", name:"Nur M Rana", phone:"" }, { id:"E2", name:"MD Ismail", phone:"" }];
+  state.employees = [{ id:"E1", name:"Nur M Rana", phone:"01343399695" }, { id:"E2", name:"MD Sayed", phone:"01817791356" }];
   state.routes = [{ id:"R1", name:"Bangla Bazar", area:"Cox's Bazar" }];
   state.products = [
     { sku:"P1", name:"Black", rate:6.5 },
@@ -360,6 +361,13 @@ function formatDateDDMMYYYY(val) {
     return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   }
   return str;
+}
+
+function formatPhoneDisplay(val) {
+  const digits = String(val ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10 && digits.startsWith("1")) return "0" + digits;
+  return digits;
 }
 
 function parseDenomObj(e) {
@@ -490,7 +498,8 @@ async function saveEntry() {
 async function saveMaster() {
   const type = document.getElementById("m-type").value;
   const c1 = document.getElementById("m-c1").value.trim(), c2 = document.getElementById("m-c2").value.trim(), c3 = document.getElementById("m-c3").value.trim();
-  const row = type === "employee" ? { id:c1, name:c2, phone:c3, active:true }
+  const phoneVal = type === "employee" ? formatPhoneDisplay(c3) : c3;
+  const row = type === "employee" ? { id:c1, name:c2, phone:phoneVal, active:true }
     : type === "route" ? { id:c1, name:c2, area:c3, employeeName:"" }
     : { sku:c1, name:c2, rate:Number(c3||0), active:true };
   const res = await fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"save_master", pin:adminPin, type, row }) }).then(r=>r.json());
@@ -503,17 +512,20 @@ function renderMasterTable() {
   const keyField = type === "product" ? "sku" : "id";
   const thirdField = type === "employee" ? "phone" : type === "route" ? "area" : "rate";
 
-  document.getElementById("master-rows").innerHTML = (list || []).map(item => `
-    <tr>
-      <td>${esc(item[keyField])}</td>
-      <td>${esc(item.name)}</td>
-      <td>${esc(item[thirdField])}</td>
-      <td>
-        <button type="button" onclick="editMasterItem('${esc(item[keyField])}')">Edit</button>
-        <button type="button" onclick="deleteMasterItem('${esc(item[keyField])}')">Delete</button>
-      </td>
-    </tr>
-  `).join("");
+  document.getElementById("master-rows").innerHTML = (list || []).map(item => {
+    const val = type === "employee" ? formatPhoneDisplay(item[thirdField]) : item[thirdField];
+    return `
+      <tr>
+        <td>${esc(item[keyField])}</td>
+        <td>${esc(item.name)}</td>
+        <td>${esc(val)}</td>
+        <td>
+          <button type="button" onclick="editMasterItem('${esc(item[keyField])}')">Edit</button>
+          <button type="button" onclick="deleteMasterItem('${esc(item[keyField])}')">Delete</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
 }
 
 function editMasterItem(key) {
@@ -526,10 +538,12 @@ function editMasterItem(key) {
   const name = prompt("New Name:", item.name || "");
   if (name === null) return;
   const thirdLabel = type === "employee" ? "Phone" : type === "route" ? "Area" : "Rate";
-  const thirdVal = prompt(`New ${thirdLabel}:`, type === "employee" ? item.phone : type === "route" ? item.area : item.rate);
+  const currentThird = type === "employee" ? formatPhoneDisplay(item.phone) : type === "route" ? item.area : item.rate;
+  const thirdVal = prompt(`New ${thirdLabel}:`, currentThird);
   if (thirdVal === null) return;
 
-  const row = type === "employee" ? { id:key, name, phone:thirdVal, active:true }
+  const phoneVal = type === "employee" ? formatPhoneDisplay(thirdVal) : thirdVal;
+  const row = type === "employee" ? { id:key, name, phone:phoneVal, active:true }
     : type === "route" ? { id:key, name, area:thirdVal, employeeName:item.employeeName || "" }
     : { sku:key, name, rate:Number(thirdVal || 0), active:true };
 
@@ -558,6 +572,136 @@ function renderMatrix() {
       <td>${e.cashTotal||0}</td><td>${e.grandTotal||0}</td><td>${e.settled||0}</td><td>${e.netDue||0}</td>
     </tr>
   `).join("");
+}
+
+function normalizeWaPhone(raw) {
+  let d = String(raw ?? "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("880")) return d;
+  if (d.startsWith("0")) return "88" + d;
+  if (d.length === 10 && d.startsWith("1")) return "880" + d;
+  return d;
+}
+
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
+
+function buildWhatsAppReportText() {
+  const dateVal = formatDateDDMMYYYY(document.getElementById("f-date").value);
+  const empVal = document.getElementById("f-emp").value || "";
+  const rows = [...document.querySelectorAll("#item-rows tr")];
+
+  const issueLines = [];
+  const returnLines = [];
+  const salesLines = [];
+
+  let issueTotal = 0;
+  let returnTotal = 0;
+  let salesTotal = 0;
+
+  rows.forEach(tr => {
+    const name = tr.dataset.name || tr.dataset.sku || "";
+    const issueQty = Math.max(0, Number(tr.querySelector(".qty-in")?.value || 0));
+    const returnQty = Math.max(0, Number(tr.querySelector(".qty-ret")?.value || 0));
+    const salesQty = Math.max(0, issueQty - returnQty);
+
+    issueTotal += issueQty;
+    returnTotal += returnQty;
+    salesTotal += salesQty;
+
+    if (issueQty > 0) issueLines.push(` - ${name}: ${fmtNum(issueQty)}`);
+    if (returnQty > 0) returnLines.push(` - ${name}: ${fmtNum(returnQty)}`);
+    if (salesQty > 0) salesLines.push(` - ${name}: ${fmtNum(salesQty)}`);
+  });
+
+  const sections = [
+    "*CSR SALES REPORT*",
+    `Employee:${empVal}`,
+    `*Date: ${dateVal}*`,
+    "",
+    `*Product Issue* (Total: ${fmtNum(issueTotal)})`,
+    ...(issueLines.length ? issueLines : [" - None"]),
+    "",
+    `*Product Return* (Total: ${fmtNum(returnTotal)})`,
+    ...(returnLines.length ? returnLines : [" - None"]),
+    "",
+    `*Product Sales* (Total: ${fmtNum(salesTotal)})`,
+    ...(salesLines.length ? salesLines : [" - None"]),
+    "",
+    "*Free Sample* (Total: 0)",
+    " - None",
+    "",
+    "*Damage* (Total: 0)",
+    " - None",
+    "",
+    "*EP* (Total: 0)",
+    " - None"
+  ];
+
+  return sections.join("\n");
+}
+
+function getMasterPhonesByIds(ids) {
+  const emps = (state && Array.isArray(state.employees)) ? state.employees : [];
+  return ids
+    .map(id => {
+      const hit = emps.find(e => String(e.id || "").trim().toUpperCase() === String(id).toUpperCase());
+      return { id, phone: normalizeWaPhone(hit && hit.phone) };
+    })
+    .filter(x => x.phone);
+}
+
+async function copyTextSafe(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function sendToWhatsApp() {
+  const statusEl = document.getElementById("status");
+  const text = buildWhatsAppReportText();
+  const copied = await copyTextSafe(text);
+
+  const targets = getMasterPhonesByIds(["E1", "E2"]);
+  if (!targets.length) {
+    if (statusEl) statusEl.textContent = copied ? "Copied report (E1/E2 phone missing)" : "E1/E2 phone missing";
+    alert("E1/E2 phone number not found in Admin Master.");
+    return;
+  }
+
+  const encoded = encodeURIComponent(text);
+  const firstUrl = `https://wa.me/${targets[0].phone}?text=${encoded}`;
+  window.open(firstUrl, "_blank", "noopener,noreferrer");
+
+  if (targets.length > 1) {
+    const secondUrl = `https://wa.me/${targets[1].phone}?text=${encoded}`;
+    setTimeout(() => {
+      const win2 = window.open(secondUrl, "_blank", "noopener,noreferrer");
+      if (!win2 && statusEl) {
+        statusEl.textContent = `Copied & opened E1. Pop-up blocked for E2 (${targets[1].phone})`;
+      }
+    }, 600);
+  }
+
+  if (statusEl) {
+    statusEl.textContent = copied
+      ? `Report copied & sent to ${targets.map(t => t.id).join(", ")}`
+      : `Opened WhatsApp for ${targets.map(t => t.id).join(", ")}`;
+  }
 }
 
 function buildCsv() {
