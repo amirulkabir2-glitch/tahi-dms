@@ -231,10 +231,10 @@ function showTab(name) {
 }
 
 async function unlockMaster() {
-  const pin = prompt("Admin PIN দিন:");
+  const pin = prompt("Admin PIN:");
   if (!pin) return;
   const res = await fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"verify_pin", pin }) }).then(r=>r.json());
-  if (res.ok) { adminPin = pin; showTab("master"); } else { alert("ভুল PIN"); }
+  if (res.ok) { adminPin = pin; showTab("master"); } else { alert("Invalid PIN"); }
 }
 
 async function loadBootstrap() {
@@ -523,10 +523,10 @@ function editMasterItem(key) {
   const item = (list || []).find(x => String(x[keyField]) === String(key));
   if (!item) return;
 
-  const name = prompt("নতুন Name দিন:", item.name || "");
+  const name = prompt("New Name:", item.name || "");
   if (name === null) return;
   const thirdLabel = type === "employee" ? "Phone" : type === "route" ? "Area" : "Rate";
-  const thirdVal = prompt(`নতুন ${thirdLabel} দিন:`, type === "employee" ? item.phone : type === "route" ? item.area : item.rate);
+  const thirdVal = prompt(`New ${thirdLabel}:`, type === "employee" ? item.phone : type === "route" ? item.area : item.rate);
   if (thirdVal === null) return;
 
   const row = type === "employee" ? { id:key, name, phone:thirdVal, active:true }
@@ -541,7 +541,7 @@ function editMasterItem(key) {
 }
 
 function deleteMasterItem(key) {
-  if (!confirm(`${key} ডিলিট করবেন?`)) return;
+  if (!confirm(`Delete ${key}?`)) return;
   const type = document.getElementById("m-type").value;
   fetch(WEB_APP_URL, { method:"POST", body:JSON.stringify({ action:"delete_master", pin:adminPin, type, key }) })
     .then(r=>r.json()).then(res => {
@@ -561,7 +561,7 @@ function renderMatrix() {
 }
 
 function buildCsv() {
-  const prodList = (state.products && state.products.length)
+  const prodList = (state && Array.isArray(state.products) && state.products.length)
     ? state.products
     : [
         { sku: "P1", name: "Black" },
@@ -570,17 +570,18 @@ function buildCsv() {
         { sku: "P4", name: "DG" },
         { sku: "P5", name: "PG" }
       ];
-  const prodNames = prodList.map(p => p.name);
-  const blanks = (n) => Array(n).fill("");
+  const prodNames = prodList.map(p => String(p.name || p.sku || ""));
+  const pCount = Math.max(1, prodNames.length);
+  const blanks = (n) => Array(Math.max(0, n)).fill("");
 
   const denomKeys = ["n1000","n500","n200","n100","n50","n20","n10","n5","n2","n1"];
   const noteLabels = ["1000","500","200","100","50","20","10","5","2","1"];
 
   const headerRow1 = [
     "", "", "",
-    "Issue", ...blanks(prodNames.length - 1),
-    "Return", ...blanks(prodNames.length - 1),
-    "Sales", ...blanks(prodNames.length - 1),
+    "Issue", ...blanks(pCount - 1),
+    "Return", ...blanks(pCount - 1),
+    "Sales", ...blanks(pCount - 1),
     "", "", "", "", "", "", "", "",
     ...blanks(noteLabels.length),
     "", ""
@@ -598,16 +599,18 @@ function buildCsv() {
   ];
 
   const rows = [headerRow1, headerRow2];
+  const entries = (state && Array.isArray(state.entries)) ? state.entries : [];
 
-  (state.entries || []).forEach(e => {
-    let items = e.items;
+  entries.forEach(e => {
+    let items = e && e.items;
     if (typeof items === "string") {
       try { items = JSON.parse(items); } catch (_) { items = []; }
     }
     items = Array.isArray(items) ? items : [];
-    const itemMap = new Map(items.map(it => [String(it.sku || it.name), it]));
+    const itemMap = new Map(items.map(it => [String((it && (it.sku || it.name)) || ""), it]));
 
-    const getProdItem = (p) => itemMap.get(String(p.sku)) || itemMap.get(String(p.name)) || null;
+    const getProdItem = (p) =>
+      itemMap.get(String(p.sku || "")) || itemMap.get(String(p.name || "")) || null;
 
     const issueCols = prodList.map(p => {
       const it = getProdItem(p);
@@ -624,16 +627,20 @@ function buildCsv() {
     });
 
     const d = parseDenomObj(e);
-    const notesTotal = Number(e.notesTotal ?? denomKeys.reduce((s, k) => s + getDenomVal(d, k, "total"), 0));
+    const notesTotal = Number(
+      (e && e.notesTotal != null)
+        ? e.notesTotal
+        : denomKeys.reduce((s, k) => s + getDenomVal(d, k, "total"), 0)
+    );
     const bkash = getDenomVal(d, "bkash", "total") || getDenomVal(d, "bkash", "value");
     const nagad = getDenomVal(d, "nagad", "total") || getDenomVal(d, "nagad", "value");
-    const mobileTotal = Number(e.mobileTotal ?? (bkash + nagad));
-    const cashTotal = Number(e.cashTotal ?? (notesTotal + mobileTotal));
+    const mobileTotal = Number((e && e.mobileTotal != null) ? e.mobileTotal : (bkash + nagad));
+    const cashTotal = Number((e && e.cashTotal != null) ? e.cashTotal : (notesTotal + mobileTotal));
 
     rows.push([
       formatDateDDMMYYYY(e.date),
-      e.employee,
-      e.route,
+      e.employee || "",
+      e.route || "",
       ...issueCols,
       ...returnCols,
       ...salesCols,
@@ -652,6 +659,26 @@ function buildCsv() {
   });
 
   return rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+}
+
+function downloadCsv() {
+  try {
+    const csv = buildCsv();
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Tahi_CSR_Summary_${Date.now()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const st = document.getElementById("status");
+    if (st) st.textContent = "CSV downloaded";
+  } catch (err) {
+    console.error("CSV export error:", err);
+    alert("CSV export failed: " + (err && err.message ? err.message : err));
+  }
 }
 
 async function syncCsvToDrive() {
